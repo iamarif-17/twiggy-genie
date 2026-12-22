@@ -77,3 +77,9 @@ class Order(Base):
     address: Mapped[str]
     created_at: Mapped[datetime]
     cancelled: Mapped[bool] = mapped_column(default=False)
+
+class ApiToken(Base):
+    __tablename__ = "api_tokens"
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    expires_at: Mapped[datetime]
