@@ -1,4 +1,5 @@
 """Hard rules. Pure functions, no LLM involved."""
+import re
 from datetime import datetime
 from math import asin, cos, radians, sin, sqrt
 from zoneinfo import ZoneInfo
@@ -24,19 +25,36 @@ ALIASES = {
     "crab": "shellfish", "seafood": "shellfish",
 }
 
-def normalise_allergen(word):
-    key = word.strip().lower().replace("-", "_").replace(" ", "_")
-    return ALIASES.get(key, key)
+# Everyday words people type, beyond the dataset tags.
+ALIASES.update({"cashew": "tree_nut", "almond": "tree_nut", "walnut": "tree_nut", "pistachio": "tree_nut",
+                "paneer": "dairy", "cheese": "dairy", "butter": "dairy", "ghee": "dairy", "curd": "dairy",
+                "moongphali": "peanut", "maida": "gluten", "atta": "gluten"})
+FILLER = {"allergy", "allergic", "allergen", "intolerance", "intolerant", "free", "no", "to", "i", "am",
+          "product", "products", "and"}
+
+def allergen_tags(entry):
+    """'Peanut allergy', 'gluten-free', 'no nuts' -> dataset tags. Unknown words are kept as typed."""
+    text = " ".join(re.findall(r"[a-z]+", entry.lower()))
+    tags = set()
+    for phrase, tag in (("tree nut", "tree_nut"), ("ground nut", "peanut"), ("pea nut", "peanut")):
+        if phrase in text:
+            tags.add(tag)
+            text = re.sub(phrase + "s?", " ", text)
+    for word in text.split():
+        if word in ("nut", "nuts"):
+            tags |= {"tree_nut", "peanut"}  # "nuts" is ambiguous: block both
+        elif word not in FILLER:
+            tags.add(ALIASES.get(word) or ALIASES.get(word.rstrip("s")) or word)
+    return tags
 
 def violation(user, dish):
     """Why this user must not get this dish, or None."""
     if dish.veg_type not in DIETS[user.diet] or (user.diet == "jain" and not dish.jain_friendly):
         return f"{dish.name} breaks your {user.diet} diet"
-    mine = {normalise_allergen(a) for a in user.allergens if a.strip()}
+    mine = set().union(*(allergen_tags(a) for a in user.allergens))
     hit = mine & set(dish.allergens)
     # Unknown allergen words cannot match a tag, so fall back to the dish name (fail closed).
-    known = set(ALIASES.values())
-    hit |= {a for a in mine - known if a.replace("_", " ") in dish.name.lower()}
+    hit |= {a for a in mine - set(ALIASES.values()) if a in dish.name.lower()}
     return f"{dish.name} contains {', '.join(sorted(hit))}" if hit else None
 
 def is_open(r, at=None):

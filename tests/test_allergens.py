@@ -29,3 +29,13 @@ def test_empty_allergen_entry_is_ignored():
 def test_every_real_dish_tag_is_a_known_alias():
     tags = {a for d in json.load(open("data/dishes.json")) for a in d["allergens"]}
     assert tags <= set(ALIASES.values())
+
+def test_allergy_phrases_still_block():
+    cases = {"peanut": ["peanut allergy", "allergic to peanuts", "moongphali", "nuts"],
+             "tree_nut": ["no nuts", "cashew", "tree nut allergy"], "gluten": ["gluten-free"],
+             "dairy": ["lactose intolerant", "dairy products", "paneer"],
+             "shellfish": ["shellfish allergy"], "egg": ["no eggs"]}
+    for tag, words in cases.items():
+        for w in words:
+            assert violation(user([w]), dish(allergens=[tag])), (tag, w)
+    assert violation(user(["peanut, dairy"]), dish(allergens=["dairy"]))
