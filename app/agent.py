@@ -1,5 +1,5 @@
 """Genie chat agent: Gemini function calling over the same MCP tools external clients use."""
-import json, os, re
+import asyncio, json, os, re
 import httpx
 from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import StreamingResponse
@@ -27,11 +27,15 @@ async def ask_gemini(contents, tools):
     if not key:
         raise RuntimeError("GEMINI_API_KEY is not set")
     async with httpx.AsyncClient(timeout=60) as c:
-        r = await c.post(
+        for wait in (2, 8, 20, None):  # retry rate limits and overload
+            r = await c.post(
             f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent",
             headers={"x-goog-api-key": key},
             json={"systemInstruction": {"parts": [{"text": SYSTEM}]}, "contents": contents,
                   "tools": [{"functionDeclarations": tools}]})
+            if r.status_code not in (429, 500, 503) or wait is None:
+                break
+            await asyncio.sleep(wait)
     if r.status_code != 200:
         raise RuntimeError(f"Gemini error {r.status_code}: {r.json().get('error', {}).get('message', '')[:200]}")
     return r.json()["candidates"][0]["content"]
@@ -45,7 +49,7 @@ async def call_tool(name, args):
 
 async def run_turn(uid: int, message: str):
     """Yields events: tool, result, reply, cart, error."""
-    chat = CHATS.setdefault(uid, {"history": [], "warned": set()})
+    chat = CHATS.setdefault(uid, {"history": [], "large": set(), "warned": set()})
     contents = chat["history"] + [{"role": "user", "parts": [{"text": message}]}]
     fresh, large = set(), set()  # confirmation ids created during this turn
     token = current_user_id.set(uid)
@@ -67,10 +71,15 @@ async def run_turn(uid: int, message: str):
                 cid = args.get("confirmation_id")
                 if name == "place_order" and (cid in fresh or not said_yes(message)):
                     out = {"error": "Show the preview and wait for the user to reply yes."}
+                elif name == "place_order" and cid in chat["large"] - chat["warned"]:
+                    chat["warned"].add(cid)  # above 2000: one yes is not enough
+                    out = {"error": "Above 2000 rupees. Ask the user to confirm once more."}
                 else:
                     out = await call_tool(name, args)
                 if name == "preview_order" and "confirmation_id" in out:
                     fresh.add(out["confirmation_id"])
+                    if out["needs_large_order_confirmation"]:
+                        chat["large"].add(out["confirmation_id"])
                 yield {"type": "result", "name": name, "ok": "error" not in out,
                        "error": out.get("error")}
                 part = {"name": name, "response": out}
