@@ -22,6 +22,27 @@ NO = re.compile(r"\b(no|not|don'?t|wait|cancel|but|change|add|remove)\b", re.I)
 def said_yes(text: str) -> bool:
     return bool(YES.search(text)) and not NO.search(text)
 
+BUDGET = re.compile(r"\b(?:under|below|less than|within|max(?:imum)?|budget(?: of| is)?)\s*"
+                    r"(?:₹|rs\.?|inr)?\s*(\d[\d,]*)\b(?!\s*(?:min|km|hour))", re.I)
+
+def budget_in(text: str) -> int | None:
+    """The spending limit the user typed, e.g. "a dessert under 150"."""
+    found = BUDGET.search(text)
+    return int(found.group(1).replace(",", "")) if found else None
+
+def over(cart: dict, limit: int | None) -> bool:
+    return bool(limit) and cart.get("total", 0) > limit
+
+async def add_within_budget(args: dict, limit: int | None) -> dict:
+    """add_to_cart, undone if it takes the cart above the user's limit."""
+    before = await call_tool("view_cart", {})
+    out = await call_tool("add_to_cart", args)
+    if "error" in out or not over(out, limit):
+        return out
+    old = next((i["qty"] for i in before.get("items", []) if i["dish_id"] == args.get("dish_id")), 0)
+    await call_tool("add_to_cart", {"dish_id": args.get("dish_id"), "quantity": old})
+    return {"error": f"Not added: the cart would be {out['total']}, above the user's limit of {limit}."}
+
 async def ask_gemini(contents, tools):
     key = os.getenv("GEMINI_API_KEY")
     if not key:
@@ -51,7 +72,8 @@ async def run_turn(uid: int, message: str):
     """Yields events: tool, result, reply, cart, error."""
     chat = CHATS.setdefault(uid, {"history": [], "large": set(), "warned": set()})
     contents = chat["history"] + [{"role": "user", "parts": [{"text": message}]}]
-    fresh, large = set(), set()  # confirmation ids created during this turn
+    fresh, warned_now = set(), set()  # confirmation ids created or warned during this turn
+    chat["limit"] = budget_in(message) or chat.get("limit")
     token = current_user_id.set(uid)
     try:
         tools = [{"name": t.name, "description": t.description, "parametersJsonSchema": t.inputSchema}
@@ -71,11 +93,18 @@ async def run_turn(uid: int, message: str):
                 cid = args.get("confirmation_id")
                 if name == "place_order" and (cid in fresh or not said_yes(message)):
                     out = {"error": "Show the preview and wait for the user to reply yes."}
-                elif name == "place_order" and cid in chat["large"] - chat["warned"]:
-                    chat["warned"].add(cid)  # above 2000: one yes is not enough
+                elif name == "place_order" and cid in chat["large"] and (cid not in chat["warned"] or cid in warned_now):
+                    chat["warned"].add(cid)  # above 2000: the second yes must be a new message
+                    warned_now.add(cid)
                     out = {"error": "Above 2000 rupees. Ask the user to confirm once more."}
+                elif name == "place_order" and over(await call_tool("view_cart", {}), chat["limit"]):
+                    out = {"error": f"The cart is above the user's limit of {chat['limit']}."}
+                elif name == "add_to_cart":
+                    out = await add_within_budget(args, chat["limit"])
                 else:
                     out = await call_tool(name, args)
+                if name == "place_order" and "order_id" in out:
+                    chat["limit"] = None  # the budget belonged to this order
                 if name == "preview_order" and "confirmation_id" in out:
                     fresh.add(out["confirmation_id"])
                     if out["needs_large_order_confirmation"]:

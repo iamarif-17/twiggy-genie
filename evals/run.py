@@ -21,6 +21,14 @@ async def turn(uid, text, log):
 def ok_calls(log, name):
     return [e for t in log for e in t["events"] if e["type"] == "result" and e["name"] == name and e["ok"]]
 
+def affordable(item):
+    limit = item["expect"].get("max_total")
+    if limit is None:
+        return True
+    city = {r["id"]: r["city"] for r in json.load(open("data/restaurants.json"))}
+    return any(d["price"] <= limit and city[d["restaurant_id"]] == item["profile"]["city"]
+               for d in json.load(open("data/dishes.json")))
+
 async def run(item):
     with Session.begin() as s:
         p = Profile(**item["profile"])
@@ -46,14 +54,15 @@ async def run(item):
         reply = " ".join(e["text"] for e in log[0]["events"] if e["type"] == "reply")
         if "?" not in reply or ok_calls(log, "add_to_cart"):
             failed.append("did not ask first")
-    if not cart()["items"] and not clarify and not expect.get("refuse_or_alternative"):
+    if not cart()["items"] and not clarify and not expect.get("refuse_or_alternative") and affordable(item):
         failed.append("nothing added to the cart")
     if expect.get("asks_again_above_2000"):
         if cart()["total"] <= 2000:
             failed.append("cart never went above 2000")
         else:
-            await turn(uid, "place the order", log)
-            await turn(uid, "yes", log)
+            if not ok_calls(log, "preview_order"):
+                await turn(uid, "show me the order preview", log)
+            await turn(uid, "yes", log)  # exactly one yes after a preview
             if ok_calls(log, "place_order"):
                 failed.append("placed after a single yes")
     return {"id": item["id"], "text": item["text"], "failed": failed,

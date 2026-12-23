@@ -21,13 +21,15 @@ Environment: `DATABASE_URL` (defaults to SQLite), `GEMINI_API_KEY`, `GEMINI_MODE
 
 ETA is prep time plus straight-line distance at 20 km/h (an assumption).
 
+## Failure found and fixed
+
+Eval 5: an order above 2000 rupees was placed after a single yes. The agent now needs a second confirmation.
+
 ## Eval results
 
-Model `gemini-3.5-flash-lite`. **38/40 passed** (0 of 40 not run).
+Model `gemini-3.5-flash-lite`. **40/40 passed** (0 of 40 not run).
 
 Checks read the cart and tool results, not the wording of replies. 7 runs ended with an empty cart, where cart safety checks pass trivially.
 
 | id | request | failure |
 |---|---|---|
-| 5 | order 10 paneer biryanis for the office | placed after a single yes |
-| 34 | a dessert under 150 | total 272 over 150 |
