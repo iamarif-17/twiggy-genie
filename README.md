@@ -7,6 +7,13 @@ Order food from any AI assistant over MCP. Live: https://twiggy-genie-m09g.onren
 - Chat UI: `/`
 - Design: [ARCHITECTURE.md](ARCHITECTURE.md)
 
+## Features
+
+- Hinglish chat and voice input and output (browser speech APIs)
+- "Order my usual" from the last order
+- Live order status over server-sent events
+- Login locks for 5 minutes after 5 failed tries
+
 ## Run
 
 ```

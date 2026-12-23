@@ -1,4 +1,4 @@
-import secrets
+import secrets, time
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -8,6 +8,7 @@ from app.auth import current_user, get_db, hash_password, issue_token, verify_pa
 from app.db import Restaurant, User
 
 router = APIRouter()
+FAILED: dict[str, list[float]] = {}  # failed logins per email, in memory
 Diet = Literal["veg", "jain", "eggetarian", "nonveg"]
 EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
@@ -67,8 +68,13 @@ def signup(body: Signup, s=Depends(get_db)):
 
 @router.post("/auth/login")
 def login(body: Login, s=Depends(get_db)):
+    key = body.email.strip().lower()
+    recent = [t for t in FAILED.get(key, []) if time.time() - t < 300]
+    if len(recent) >= 5:
+        raise HTTPException(429, "Too many failed logins. Try again in 5 minutes")
     u = s.scalar(select(User).where(User.email == body.email.strip().lower()))
     if not u or not verify_password(body.password, u.password_hash):
+        FAILED[key] = recent + [time.time()]
         raise HTTPException(401, "Wrong email or password")
     return {"token": issue_token(s, u.id), "user": _public(u)}
 
