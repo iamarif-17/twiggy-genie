@@ -16,10 +16,15 @@ New here? <select id="diet"><option>nonveg<option>veg<option>jain<option>eggetar
 <button value="login">Log in</button> <button value="signup">Sign up</button> <span id="err"></span>
 </form>
 <div id="app"><main><div id="log"></div>
-<form id="send"><input id="msg" placeholder="Veg biryani under ₹300" required><button>Send</button></form></main>
-<aside><b>Cart</b><div id="cart">Empty</div></aside></div>
+<form id="send"><input id="msg" placeholder="Veg biryani under ₹300" required><button type="button" id="mic" title="Speak">🎤</button><button id="go">Send</button></form></main>
+<aside><b>Cart</b><div id="cart">Empty</div><p id="track"></p></aside></div>
 <script>
-const $=id=>document.getElementById(id);let token;
+const $=id=>document.getElementById(id);let token,voice=false;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)$('mic').hidden=true;
+$('mic').onclick=()=>{const r=new SR();r.lang='en-IN';r.onresult=e=>{voice=true;$('msg').value=e.results[0][0].transcript;$('send').requestSubmit($('go'))};r.start()};
+async function track(id){const r=await fetch('/api/orders/'+id+'/events',{headers:{Authorization:'Bearer '+token}});
+ const read=r.body.pipeThrough(new TextDecoderStream()).getReader();
+ for(;;){const{value,done}=await read.read();if(done)break;const s=value.trim().split('data: ').pop();$('track').textContent='Order #'+id+': '+s;add('Order #'+id+' is '+s,'tool')}}
 function add(text,cls){const d=document.createElement('div');d.textContent=text;d.className=cls||'';$('log').append(d);d.scrollIntoView()}
 $('auth').onsubmit=async e=>{e.preventDefault();const kind=e.submitter.value;
  const body={email:$('email').value,password:$('password').value};
@@ -30,6 +35,8 @@ $('auth').onsubmit=async e=>{e.preventDefault();const kind=e.submitter.value;
  token=j.token;$('auth').style.display='none';$('app').style.display='flex'};
 function show(e){
  if(e.type==='tool')add('→ '+e.name+' '+JSON.stringify(e.args),'tool');
+ if(e.type==='result'&&e.name==='place_order'&&e.ok)track(e.order_id);
+ if(e.type==='reply'&&voice){voice=false;speechSynthesis.speak(new SpeechSynthesisUtterance(e.text))}
  if(e.type==='result')add(e.ok?'✓ '+e.name:'✗ '+e.error,'tool');
  if(e.type==='reply'||e.type==='error')add(e.text);
  if(e.type==='cart'&&e.cart.items)$('cart').textContent=e.cart.items.length?

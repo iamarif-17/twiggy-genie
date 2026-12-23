@@ -36,6 +36,9 @@ def search(s, user, cuisine=None, max_price=None, min_rating=0, max_eta=None,
     return sorted(out.values(), key=lambda x: (-x["rating"], x["eta_minutes"]))[:10]
 
 def menu(s, user, restaurant_id):
+    r = s.get(Restaurant, restaurant_id)
+    if not r or r.city != user.city:
+        raise RuleError("No such restaurant in your city")
     dishes = s.scalars(select(Dish).where(Dish.restaurant_id == restaurant_id))
     return [{"id": d.id, "name": d.name, "price": d.price, "spice_level": d.spice_level,
              "allergens": d.allergens} for d in dishes if not violation(user, d)]
@@ -53,7 +56,8 @@ def add_to_cart(s, user, dish_id, qty):
         s.execute(delete(CartItem).where(CartItem.user_id == user.id, CartItem.dish_id == dish_id))
         return view_cart(s, user)
     d = s.get(Dish, dish_id)
-    if not d: raise RuleError("No such dish")
+    if not d or s.get(Restaurant, d.restaurant_id).city != user.city:
+        raise RuleError("No such dish in your city")
     if qty > 50: raise RuleError("Maximum 50 of one dish")
     if why := violation(user, d): raise RuleError(why)
     if not is_open(s.get(Restaurant, d.restaurant_id)): raise RuleError("Restaurant is closed")

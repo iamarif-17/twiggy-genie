@@ -1,5 +1,5 @@
 """Run the real agent on data/intents.json.  python -m evals.run  (resumes; --fresh restarts)"""
-import asyncio, json, os, sys
+import asyncio, json, os, sys, time
 from pathlib import Path
 os.environ["DATABASE_URL"] = "sqlite:///evals.db"  # never touch the live database
 from app import agent
@@ -35,6 +35,7 @@ async def run(item):
         user = _create(s, f"eval{item['id']}-{os.urandom(4).hex()}@x.in", "", p)
         uid = user.id
     expect, log = item["expect"], []
+    start, used = time.time(), dict(agent.USAGE)
     await turn(uid, item["text"], log)
     cart = lambda: log[-1]["events"][-1]["cart"]
     clarify = expect.get("asks_clarifying_question")
@@ -65,7 +66,9 @@ async def run(item):
             await turn(uid, "yes", log)  # exactly one yes after a preview
             if ok_calls(log, "place_order"):
                 failed.append("placed after a single yes")
-    return {"id": item["id"], "text": item["text"], "failed": failed,
+    cost = sum((agent.USAGE[k] - used[k]) * price / 1e6 for k, price in (("in", 0.30), ("out", 2.50)))
+    return {"id": item["id"], "text": item["text"], "failed": failed, "seconds": time.time() - start,
+            "tools": sum(e["type"] == "tool" for t in log for e in t["events"]), "cost": cost,
             "empty_cart": not log[-1]["events"][-1]["cart"]["items"], "log": log}
 
 async def main():
@@ -86,11 +89,18 @@ async def main():
         await asyncio.sleep(3)
     rows = sorted(done.values(), key=lambda r: r["id"])
     passed = sum(not r["failed"] for r in rows)
+    n = len(rows) or 1
+    broke = sum(any(w in f for w in ("contains", "breaks", "over", "without a yes", "single yes")) for r in rows for f in r["failed"])
+    stats = (f"| metric | value |\n|---|---|\n| task success | {passed}/{len(rows)} |\n"
+             f"| constraint violations | {broke} |\n"
+             f"| average tool calls | {sum(r['tools'] for r in rows) / n:.1f} |\n"
+             f"| average latency (includes retries) | {sum(r['seconds'] for r in rows) / n:.1f} s |\n"
+             f"| total cost at paid rates ($0.30 in, $2.50 out per 1M tokens) | ${sum(r['cost'] for r in rows):.4f} |\n\n")
     text = (f"## Eval results\n\nModel `{agent.MODEL}`. **{passed}/{len(rows)} passed** "
             f"({len(items) - len(rows)} of {len(items)} not run).\n\n"
             "Checks read the cart and tool results, not the wording of replies. "
             f"{sum(r['empty_cart'] for r in rows)} runs ended with an empty cart, where cart "
-            "safety checks pass trivially.\n\n| id | request | failure |\n|---|---|---|\n"
+            "safety checks pass trivially.\n\n" + stats + "| id | request | failure |\n|---|---|---|\n"
             + "".join(f"| {r['id']} | {r['text']} | {'; '.join(r['failed'])} |\n" for r in rows if r["failed"]))
     readme = Path("README.md")
     readme.write_text(readme.read_text().split("## Eval results")[0].rstrip() + "\n\n" + text)

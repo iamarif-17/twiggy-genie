@@ -85,3 +85,22 @@ def test_dish_above_budget_is_removed_again(monkeypatch):
     events = turn(7, "a dessert under 150")
     assert not next(e for e in events if e["type"] == "result")["ok"]
     assert cart == {"D1": 0}
+
+def test_no_dish_from_another_city():
+    import pytest
+    from types import SimpleNamespace as NS
+    from sqlalchemy import select
+    from app import service
+    from app.db import Dish, Restaurant, Session
+    from app.rules import RuleError
+    from app.seed import seed
+    seed()
+    with Session() as s:
+        dish = s.scalars(select(Dish).join(Restaurant, Dish.restaurant_id == Restaurant.id)
+                         .where(Restaurant.city == "Pune")).first()
+        user = NS(id=1, city="Delhi", diet="nonveg", allergens=[])
+        with pytest.raises(RuleError):
+            service.add_to_cart(s, user, dish.id, 1)
+
+def test_hinglish_yes():
+    assert agent.said_yes("haan kar do") and not agent.said_yes("haan nahi")
