@@ -7,19 +7,29 @@ from app.rules import LARGE_ORDER, RuleError, eta, is_open, violation
 
 STAGES = [(0, "PLACED"), (1, "ACCEPTED"), (3, "PREPARING"), (8, "OUT_FOR_DELIVERY"), (15, "DELIVERED")]
 
-def search(s, user, cuisine=None, max_price=None, min_rating=0, max_eta=None):
+def search(s, user, cuisine=None, max_price=None, min_rating=0, max_eta=None,
+           veg_only=False, query=None, min_spice=None):
+    """Restaurants in the user's city with at least one dish that is safe for them."""
     q = (select(Dish, Restaurant).join(Restaurant, Dish.restaurant_id == Restaurant.id)
          .where(Restaurant.city == user.city, Restaurant.rating >= min_rating))
     if cuisine: q = q.where(Restaurant.cuisine.ilike(cuisine))
     if max_price: q = q.where(Dish.price <= max_price)
+    if veg_only: q = q.where(Dish.veg_type == "veg")
+    if min_spice: q = q.where(Dish.spice_level >= min_spice)
+    if query:
+        like = f"%{query.strip()}%"
+        q = q.where(Dish.name.ilike(like) | Restaurant.name.ilike(like) | Restaurant.cuisine.ilike(like))
     out = {}
-    for d, r in s.execute(q):
+    for d, r in s.execute(q.order_by(Dish.price)):
         minutes = eta(user, r, d.prep_minutes)
         if not is_open(r) or violation(user, d) or (max_eta and minutes > max_eta):
             continue
         row = out.setdefault(r.id, {"id": r.id, "name": r.name, "cuisine": r.cuisine,
-                                    "rating": r.rating, "eta_minutes": minutes})
+                                    "rating": r.rating, "eta_minutes": minutes, "dishes": []})
         row["eta_minutes"] = min(row["eta_minutes"], minutes)
+        if len(row["dishes"]) < 3:
+            row["dishes"].append({"id": d.id, "name": d.name, "price": d.price,
+                                  "spice_level": d.spice_level, "eta_minutes": minutes})
     return sorted(out.values(), key=lambda x: (-x["rating"], x["eta_minutes"]))[:10]
 
 def menu(s, user, restaurant_id):
@@ -59,8 +69,10 @@ def _check(s, user):
     digest = hashlib.sha256(json.dumps([cart, user.address, user.lat, user.lng]).encode()).hexdigest()
     return cart, digest
 
-def preview_order(s, user):
+def preview_order(s, user, max_total=None):
     cart, digest = _check(s, user)
+    if max_total and cart["total"] > max_total:
+        raise RuleError(f"Cart total \u20b9{cart['total']} is above the limit of \u20b9{max_total}")
     p = Preview(id=secrets.token_urlsafe(16), user_id=user.id, cart_hash=digest,
                 expires_at=now() + timedelta(minutes=5))
     s.add(p)

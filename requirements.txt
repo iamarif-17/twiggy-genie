@@ -4,4 +4,4 @@ sqlalchemy
 psycopg[binary]
 pytest
 httpx
-psycopg[binary]
+mcp<2

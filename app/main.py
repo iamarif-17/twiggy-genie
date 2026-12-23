@@ -1,16 +1,27 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from app.api import router
 from app.db import Base, engine
+from app.mcp_server import mcp, mcp_asgi
+from app.rules import RuleError
 
 @asynccontextmanager
 async def lifespan(app):
     Base.metadata.create_all(engine)  # creates new tables such as api_tokens
-    yield
+    async with mcp.session_manager.run():
+        yield
 
 app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
+
+@app.exception_handler(RuleError)
+async def rule_error(request, exc):
+    return JSONResponse({"detail": str(exc)}, status_code=400)
+
 app.include_router(router)
 
 @app.get("/health")
 def health():
     return {"ok": True}
+
+app.mount("/", mcp_asgi)  # serves POST /mcp

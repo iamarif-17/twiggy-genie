@@ -3,6 +3,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
+from app import service
 from app.auth import current_user, get_db, hash_password, issue_token, verify_password
 from app.db import Restaurant, User
 
@@ -92,3 +93,49 @@ def update_me(body: ProfileUpdate, u=Depends(current_user), s=Depends(get_db)):
             continue
         setattr(u, key, list(value) if key == "allergens" else value)
     return _public(u)
+
+# ---- commerce routes: thin wrappers, all rules live in service.py ----
+class CartAdd(BaseModel):
+    dish_id: str
+    qty: int = Field(1, ge=0, le=50)
+
+class Place(BaseModel):
+    confirmation_id: str
+    confirm_large: bool = False
+
+class Preview(BaseModel):
+    max_total: int | None = Field(None, gt=0)
+
+@router.get("/restaurants")
+def restaurants(cuisine: str | None = None, query: str | None = None, veg_only: bool = False,
+                max_price: int | None = None, min_rating: float = 0, max_eta: int | None = None,
+                min_spice: int | None = None, u=Depends(current_user), s=Depends(get_db)):
+    return service.search(s, u, cuisine, max_price, min_rating, max_eta, veg_only, query, min_spice)
+
+@router.get("/restaurants/{rid}/menu")
+def menu(rid: str, u=Depends(current_user), s=Depends(get_db)):
+    return service.menu(s, u, rid)
+
+@router.get("/cart")
+def cart(u=Depends(current_user), s=Depends(get_db)):
+    return service.view_cart(s, u)
+
+@router.post("/cart/items")
+def cart_add(body: CartAdd, u=Depends(current_user), s=Depends(get_db)):
+    return service.add_to_cart(s, u, body.dish_id, body.qty)
+
+@router.post("/orders/preview")
+def order_preview(body: Preview, u=Depends(current_user), s=Depends(get_db)):
+    return service.preview_order(s, u, body.max_total)
+
+@router.post("/orders", status_code=201)
+def order_place(body: Place, u=Depends(current_user), s=Depends(get_db)):
+    return service.place_order(s, u, body.confirmation_id, body.confirm_large)
+
+@router.get("/orders/{oid}")
+def order_track(oid: int, u=Depends(current_user), s=Depends(get_db)):
+    return service.track_order(s, u, oid)
+
+@router.post("/orders/{oid}/cancel")
+def order_cancel(oid: int, u=Depends(current_user), s=Depends(get_db)):
+    return service.cancel_order(s, u, oid)
