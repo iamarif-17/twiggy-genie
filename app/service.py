@@ -16,8 +16,11 @@ def search(s, user, cuisine=None, max_price=None, min_rating=0, max_eta=None,
     if max_price: q = q.where(Dish.price <= max_price)
     if veg_only: q = q.where(Dish.veg_type == "veg")
     if min_spice: q = q.where(Dish.spice_level >= min_spice)
-    if query:
-        like = f"%{query.strip()}%"
+    for word in (query or "").lower().split():
+        if word in ("veg", "vegetarian"):  # a diet, not part of a name: "Paneer Biryani" is veg too
+            q = q.where(Dish.veg_type == "veg")
+            continue
+        like = f"%{word}%"  # every word must match, so "veg biryani" finds "Veg Dum Biryani"
         q = q.where(Dish.name.ilike(like) | Restaurant.name.ilike(like) | Restaurant.cuisine.ilike(like))
     out = {}
     for d, r in s.execute(q.order_by(Dish.price)):

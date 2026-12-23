@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from app.agent import router as agent_router
 from app.api import router
 from app.db import Base, engine
 from app.mcp_server import mcp, mcp_asgi
@@ -19,6 +21,11 @@ async def rule_error(request, exc):
     return JSONResponse({"detail": str(exc)}, status_code=400)
 
 app.include_router(router)
+app.include_router(agent_router)
+
+@app.get("/")
+def home():
+    return FileResponse(Path(__file__).parent / "static" / "index.html")
 
 @app.get("/health")
 def health():

@@ -1,0 +1,44 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Twiggy Genie</title>
+<style>
+:root{color-scheme:light dark}body{font:15px system-ui;max-width:860px;margin:auto;padding:16px}
+input,select,button{font:inherit;padding:9px;margin:3px 0}#app{display:none;gap:16px;flex-wrap:wrap}
+main{flex:2 1 320px}aside{flex:1 1 220px;border:1px solid #8886;border-radius:8px;padding:12px;align-self:start}
+#log div{margin:8px 0;white-space:pre-wrap}.me{text-align:right;font-weight:600}.tool{font:12px monospace;opacity:.65}
+#send{display:flex;gap:6px}#msg{flex:1}
+</style>
+<h2>Twiggy Genie</h2>
+<form id="auth">
+<input id="email" type="email" placeholder="Email" required> <input id="password" type="password" placeholder="Password (8+)" minlength="8" required><br>
+New here? <select id="diet"><option>nonveg<option>veg<option>jain<option>eggetarian</select>
+<input id="allergens" placeholder="Allergens, comma separated"> <input id="city" placeholder="City" value="Bengaluru">
+<input id="budget" type="number" min="1" placeholder="Budget ₹"> <input id="address" placeholder="Address"><br>
+<button value="login">Log in</button> <button value="signup">Sign up</button> <span id="err"></span>
+</form>
+<div id="app"><main><div id="log"></div>
+<form id="send"><input id="msg" placeholder="Veg biryani under ₹300" required><button>Send</button></form></main>
+<aside><b>Cart</b><div id="cart">Empty</div></aside></div>
+<script>
+const $=id=>document.getElementById(id);let token;
+function add(text,cls){const d=document.createElement('div');d.textContent=text;d.className=cls||'';$('log').append(d);d.scrollIntoView()}
+$('auth').onsubmit=async e=>{e.preventDefault();const kind=e.submitter.value;
+ const body={email:$('email').value,password:$('password').value};
+ if(kind==='signup')Object.assign(body,{diet:$('diet').value,city:$('city').value,address:$('address').value,
+  budget:+$('budget').value||null,allergens:$('allergens').value.split(',').map(s=>s.trim()).filter(Boolean)});
+ const r=await fetch('/auth/'+kind,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const j=await r.json();if(!r.ok){$('err').textContent=typeof j.detail==='string'?j.detail:'Check the fields';return}
+ token=j.token;$('auth').style.display='none';$('app').style.display='flex'};
+function show(e){
+ if(e.type==='tool')add('→ '+e.name+' '+JSON.stringify(e.args),'tool');
+ if(e.type==='result')add(e.ok?'✓ '+e.name:'✗ '+e.error,'tool');
+ if(e.type==='reply'||e.type==='error')add(e.text);
+ if(e.type==='cart'&&e.cart.items)$('cart').textContent=e.cart.items.length?
+  e.cart.items.map(i=>i.qty+' × '+i.name+' ₹'+i.price).join(', ')+' | Total ₹'+e.cart.total:'Empty'}
+$('send').onsubmit=async e=>{e.preventDefault();const message=$('msg').value,btn=e.submitter;$('msg').value='';add(message,'me');
+ if(btn)btn.disabled=true;
+ try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({message})});
+  if(!r.ok)throw 0;const read=r.body.pipeThrough(new TextDecoderStream()).getReader();let buf='';
+  for(;;){const{value,done}=await read.read();if(done)break;buf+=value;const lines=buf.split('\n');buf=lines.pop();lines.filter(Boolean).forEach(l=>show(JSON.parse(l)))}
+ }catch{add('Something went wrong. Try again.')}
+ if(btn)btn.disabled=false};
+</script>
