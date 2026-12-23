@@ -27,7 +27,7 @@ app.include_router(agent_router)
 def home():
     return FileResponse(Path(__file__).parent / "static" / "index.html")
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health():
     return {"ok": True}
 
