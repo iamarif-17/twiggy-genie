@@ -38,7 +38,7 @@ function show(e){
  if(e.type==='result'&&e.name==='place_order'&&e.ok)track(e.order_id);
  if(e.type==='reply'&&voice){voice=false;speechSynthesis.speak(new SpeechSynthesisUtterance(e.text))}
  if(e.type==='result')add(e.ok?'✓ '+e.name:'✗ '+e.error,'tool');
- if(e.type==='reply'||e.type==='error')add(e.text);
+ if(e.type==='reply'||e.type==='error')add(e.text.replaceAll('**',''));
  if(e.type==='cart'&&e.cart.items)$('cart').textContent=e.cart.items.length?
   e.cart.items.map(i=>i.qty+' × '+i.name+' ₹'+i.price).join(', ')+' | Total ₹'+e.cart.total:'Empty'}
 $('send').onsubmit=async e=>{e.preventDefault();const message=$('msg').value,btn=e.submitter;$('msg').value='';add(message,'me');
