@@ -102,6 +102,8 @@ async def main():
             f"{sum(r['empty_cart'] for r in rows)} runs ended with an empty cart, where cart "
             "safety checks pass trivially.\n\n" + stats + "| id | request | failure |\n|---|---|---|\n"
             + "".join(f"| {r['id']} | {r['text']} | {'; '.join(r['failed'])} |\n" for r in rows if r["failed"]))
+    if passed == len(rows):
+        text = text.split("| id | request |")[0]  # no empty failure table
     readme = Path("README.md")
     readme.write_text(readme.read_text().split("## Eval results")[0].rstrip() + "\n\n" + text)
     print(f"{passed}/{len(rows)} passed. README updated.")

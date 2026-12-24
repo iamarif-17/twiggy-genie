@@ -130,6 +130,8 @@ async def run_turn(uid: int, message: str):
                         chat["large"].add(out["confirmation_id"])
                 yield {"type": "result", "name": name, "ok": "error" not in out,
                        "error": out.get("error"), "order_id": out.get("order_id")}
+                if name == "add_to_cart" and "error" not in out:
+                    yield {"type": "cart", "cart": out}  # panel updates as each item changes
                 part = {"name": name, "response": out}
                 if "id" in call:
                     part["id"] = call["id"]

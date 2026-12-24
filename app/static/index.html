@@ -13,7 +13,7 @@ main{flex:2 1 320px}aside{flex:1 1 220px;border:1px solid #8886;border-radius:8p
 New here? <select id="diet"><option>nonveg<option>veg<option>jain<option>eggetarian</select>
 <input id="allergens" placeholder="Allergens, comma separated"> <input id="city" placeholder="City" value="Bengaluru">
 <input id="budget" type="number" min="1" placeholder="Budget ₹"> <input id="address" placeholder="Address"><br>
-<button value="login">Log in</button> <button value="signup">Sign up</button> <span id="err"></span>
+<button value="login">Log in</button> <button value="signup">Sign up</button> <button type="button" id="demo">Try demo (veg, no peanuts, ₹500)</button> <span id="err"></span>
 </form>
 <div id="app"><main><div id="log"></div>
 <form id="send"><input id="msg" placeholder="Veg biryani under ₹300" required><button type="button" id="mic" title="Speak">🎤</button><button id="go">Send</button></form></main>
@@ -33,6 +33,11 @@ $('auth').onsubmit=async e=>{e.preventDefault();const kind=e.submitter.value;
  const r=await fetch('/auth/'+kind,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  const j=await r.json();if(!r.ok){$('err').textContent=typeof j.detail==='string'?j.detail:'Check the fields';return}
  token=j.token;$('auth').style.display='none';$('app').style.display='flex'};
+function enter(t){token=t;$('auth').style.display='none';$('app').style.display='flex'}
+$('demo').onclick=async()=>{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+ const r=await fetch('/auth/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(
+  {email:'demo-'+id+'@example.com',password:'demo-'+id,diet:'veg',allergens:['peanuts'],city:'Bengaluru',budget:500,address:'BTM Layout'})});
+ if(r.ok)enter((await r.json()).token);else $('err').textContent='Demo is unavailable, please sign up'};
 function show(e){
  if(e.type==='tool')add('→ '+e.name+' '+JSON.stringify(e.args),'tool');
  if(e.type==='result'&&e.name==='place_order'&&e.ok)track(e.order_id);
