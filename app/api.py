@@ -58,6 +58,18 @@ def _create(s, email: str, password_hash: str, p: Profile) -> User:
     s.flush()
     return u
 
+def ensure_test_login(s):
+    """The public test account promised in the README. Recreated or reset at every start."""
+    if not s.scalar(select(Restaurant.id).where(Restaurant.city == "Bengaluru").limit(1)):
+        return  # database not seeded yet
+    profile = Profile(diet="veg", allergens=["peanuts"], city="Bengaluru", budget=500)
+    u = s.scalar(select(User).where(User.email == "test@example.com"))
+    if not u:
+        _create(s, "test@example.com", hash_password("testpass123"), profile)
+    else:
+        u.password_hash = hash_password("testpass123")
+        u.diet, u.allergens, u.budget = profile.diet, list(profile.allergens), profile.budget
+
 @router.post("/auth/signup", status_code=201)
 def signup(body: Signup, s=Depends(get_db)):
     email = body.email.strip().lower()

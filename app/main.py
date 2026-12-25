@@ -3,14 +3,16 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from app.agent import router as agent_router
-from app.api import router
-from app.db import Base, engine
+from app.api import ensure_test_login, router
+from app.db import Base, Session, engine
 from app.mcp_server import mcp, mcp_asgi
 from app.rules import RuleError
 
 @asynccontextmanager
 async def lifespan(app):
     Base.metadata.create_all(engine)  # creates new tables such as api_tokens
+    with Session.begin() as db:
+        ensure_test_login(db)
     async with mcp.session_manager.run():
         yield
 

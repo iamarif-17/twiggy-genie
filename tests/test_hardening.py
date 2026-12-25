@@ -18,3 +18,13 @@ def test_login_locks_after_five_failures():
     c = TestClient(app)  # no lifespan: MCP can start only once per process
     codes = [c.post("/auth/login", json=body).status_code for _ in range(6)]
     assert codes == [401] * 5 + [429]
+
+def test_readme_test_login_works():
+    from app.api import ensure_test_login
+    from app.db import Session
+    from app.seed import seed
+    seed()
+    with Session.begin() as s:
+        ensure_test_login(s)
+    r = TestClient(app).post("/auth/login", json={"email": "test@example.com", "password": "testpass123"})
+    assert r.status_code == 200
