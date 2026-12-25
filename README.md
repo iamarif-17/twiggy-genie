@@ -65,6 +65,7 @@ Click **Try demo** on the live site, or use `test@example.com` / `testpass123`.
 | 21 Dec | planned; wrote models, seed and ordering rules | set up repo, Neon, Render |
 | 22 Dec | wrote auth and allergen normalising | ran tests, pushed, deployed |
 | 23-24 Dec | wrote MCP server, REST routes, agent, web page, evals, docs | ran evals, tested live and in MCP Inspector, reported failures |
+| 25 Dec | wrote code that creates the test login | ran tests and evals, checked the login live |
 
 Claude wrote most of the code. I ran, tested and deployed it.
 
