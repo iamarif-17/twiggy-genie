@@ -83,5 +83,6 @@ Checks read the cart and tool results, not the wording of replies. 7 runs ended 
 | task success | 40/40 |
 | constraint violations | 0 |
 | average tool calls | 4.5 |
-| average latency (includes retries) | 18.6 s |
-| total cost at paid rates ($0.30 in, $2.50 out per 1M tokens) | $0.1699 |
+| average latency (includes retries) | 20.3 s |
+| total cost at paid rates ($0.30 in, $2.50 out per 1M tokens) | $0.1680 |
+
